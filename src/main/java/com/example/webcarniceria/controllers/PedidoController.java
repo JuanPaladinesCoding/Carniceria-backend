@@ -47,11 +47,8 @@ public class PedidoController {
     @PostMapping
     public ResponseEntity<PedidoResponse> crearPedido(
             @Valid @RequestBody CrearPedidoRequest request,
-            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestAttribute(value = "usuarioId", required = false) UUID usuarioId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
-
-        // Si hay sesión activa se extrae el UUID del principal; si es guest, null
-        UUID usuarioId = extraerUsuarioId(userDetails);
 
         List<ItemPedidoRequest> items = request.items().stream()
                 .map(i -> new ItemPedidoRequest(
@@ -60,10 +57,6 @@ public class PedidoController {
                         i.grosorCorte()))
                 .toList();
 
-        // La clave de idempotencia llega en el header "Idempotency-Key" (la
-        // genera el frontend al abrir el checkout). Si llega dos veces la misma
-        // (doble clic, reintento), el servicio devuelve el pedido ya creado en
-        // lugar de duplicarlo.
         PedidoResponse pedido = pedidoService.crearPedido(
                 usuarioId,
                 request.nombreCliente(),
@@ -96,11 +89,10 @@ public class PedidoController {
     @GetMapping("/mis-pedidos")
     @PreAuthorize("hasRole('CUSTOMER') or hasRole('ADMIN')")
     public ResponseEntity<Page<PedidoResponse>> misPedidos(
-            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestAttribute(value = "usuarioId", required = false) UUID usuarioId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        UUID usuarioId = extraerUsuarioId(userDetails);
         Pageable pageable = PageRequest.of(page, size);
         return ResponseEntity.ok(
                 pedidoService.listarHistorialCliente(usuarioId, pageable));
@@ -156,15 +148,7 @@ public class PedidoController {
      * Extrae el UUID del usuario autenticado desde el principal de Spring Security.
      * Retorna null si la petición es de un guest no autenticado.
      */
-    private UUID extraerUsuarioId(UserDetails userDetails) {
-        if (userDetails == null) return null;
-        try {
-            return UUID.fromString(userDetails.getUsername());
-        } catch (IllegalArgumentException e) {
-            // Si el username no es UUID (ej: correo), retornar null
-            return null;
-        }
-    }
+    
 
     // ── Records de request ─────────────────────────────────────
 

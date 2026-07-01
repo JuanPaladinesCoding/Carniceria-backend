@@ -87,13 +87,24 @@ public class AdminController {
      * GET /api/admin/dashboard/ventas/totales?inicio=2025-06-01&fin=2025-06-30
      * Totales agregados del período: ingresos, costos, ganancia y cashback.
      */
+    /**
+     * GET /api/admin/dashboard/ventas/totales?inicio=2025-06-01&fin=2025-06-30
+     * Totales agregados del período: ingresos, costos, ganancia y cashback.
+     * Devuelve un objeto con nombres para que el frontend lea por campo.
+     */
     @GetMapping("/dashboard/ventas/totales")
-    public ResponseEntity<Object[]> totalesPeriodo(
+    public ResponseEntity<TotalesPeriodoResponse> totalesPeriodo(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
 
-        return ResponseEntity.ok(
-                resumenVentasDiarioRepository.calcularTotalesPeriodo(inicio, fin));
+        Object[] r = resumenVentasDiarioRepository.calcularTotalesPeriodo(inicio, fin);
+
+        // La query devuelve un Object[] posicional. Algunas versiones de Hibernate
+        // lo envuelven en otro array (Object[]{Object[]{...}}); desempaquetar si es el caso.
+        Object[] fila = (r != null && r.length == 1 && r[0] instanceof Object[])
+                ? (Object[]) r[0] : r;
+
+        return ResponseEntity.ok(TotalesPeriodoResponse.desde(fila));
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -113,7 +124,15 @@ public class AdminController {
         Pageable pageable = PaginacionUtil.construir(page, size, PaginacionUtil.MAX_SIZE_ADMIN);
         return ResponseEntity.ok(cataloService.buscarParaAdmin(q, pageable));
     }
-
+    /**
+     * GET /api/admin/productos/{id}
+     * Detalle completo de un producto para el panel admin (incluye inactivos).
+     * Usado al cargar el formulario de edición.
+     */
+    @GetMapping("/productos/{id}")
+    public ResponseEntity<Producto> obtenerProducto(@PathVariable UUID id) {
+        return ResponseEntity.ok(cataloService.obtenerProductoAdmin(id));
+    }
     /**
      * POST /api/admin/productos
      * Crea un nuevo producto en el catálogo.
@@ -133,7 +152,8 @@ public class AdminController {
                 request.precioVenta(),
                 request.stockInicial(),
                 request.stockMinimo(),
-                request.permiteCorte());
+                request.permiteCorte(),
+                request.tarifaIva());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
     }
@@ -155,7 +175,8 @@ public class AdminController {
                 request.precioCosto(),
                 request.precioVenta(),
                 request.stockMinimo(),
-                request.permiteCorte()));
+                request.permiteCorte(),
+                request.tarifaIva()));
     }
 
     /**
@@ -347,7 +368,8 @@ public class AdminController {
             @NotNull BigDecimal precioVenta,
             @NotNull BigDecimal stockInicial,
             @NotNull BigDecimal stockMinimo,
-            Boolean permiteCorte) {}
+            Boolean permiteCorte,
+            Integer tarifaIva) {}
 
     public record ActualizarProductoRequest(
             @NotBlank String nombre,
@@ -356,7 +378,8 @@ public class AdminController {
             @NotNull BigDecimal precioCosto,
             @NotNull BigDecimal precioVenta,
             @NotNull BigDecimal stockMinimo,
-            Boolean permiteCorte) {}
+            Boolean permiteCorte,
+            Integer tarifaIva) {}
 
     public record CrearCategoriaRequest(
             @NotBlank String nombre,
@@ -369,4 +392,43 @@ public class AdminController {
     public record MermaRequest(
             @NotNull BigDecimal cantidad,
             @NotBlank String motivo) {}
+    /**
+     * Totales agregados del período de ventas, con nombres de campo para el frontend.
+     * Construido desde el Object[] posicional que devuelve calcularTotalesPeriodo:
+     * [0]=ingresos, [1]=costo, [2]=ganancia, [3]=cashbackEmitido,
+     * [4]=cashbackRedimido, [5]=totalPedidos.
+     */
+    public record TotalesPeriodoResponse(
+            BigDecimal totalIngresos,
+            BigDecimal totalCosto,
+            BigDecimal gananciaBruta,
+            BigDecimal cashbackEmitido,
+            BigDecimal cashbackRedimido,
+            long totalPedidos) {
+
+        public static TotalesPeriodoResponse desde(Object[] r) {
+            if (r == null) {
+                return new TotalesPeriodoResponse(
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                        BigDecimal.ZERO, BigDecimal.ZERO, 0L);
+            }
+            return new TotalesPeriodoResponse(
+                    aDecimal(r, 0),
+                    aDecimal(r, 1),
+                    aDecimal(r, 2),
+                    aDecimal(r, 3),
+                    aDecimal(r, 4),
+                    aLong(r, 5));
+        }
+
+        private static BigDecimal aDecimal(Object[] r, int i) {
+            if (i >= r.length || r[i] == null) return BigDecimal.ZERO;
+            return new BigDecimal(r[i].toString());
+        }
+
+        private static long aLong(Object[] r, int i) {
+            if (i >= r.length || r[i] == null) return 0L;
+            return Long.parseLong(r[i].toString().split("\\.")[0]);
+        }
+    }
 }

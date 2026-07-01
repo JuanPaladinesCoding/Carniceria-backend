@@ -48,7 +48,8 @@ public class AuthController {
                 request.apellido(),
                 request.correo(),
                 request.contrasena(),
-                request.telefono());
+                request.telefono(),
+                request.cedula());
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -108,7 +109,11 @@ public class AuthController {
             @Size(min = 8, message = "La contraseña debe tener al menos 8 caracteres")
             String contrasena,
 
-            String telefono) {}
+            String telefono,
+
+            @NotBlank(message = "La cédula es obligatoria")
+            @Size(min = 10, max = 10, message = "La cédula debe tener 10 dígitos")
+            String cedula) {}
 
     public record LoginRequest(
             @NotBlank String correo,

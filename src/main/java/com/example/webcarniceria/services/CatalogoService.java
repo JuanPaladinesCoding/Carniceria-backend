@@ -197,11 +197,12 @@ public class CatalogoService {
      * @throws IllegalArgumentException si el SKU ya existe o el precio es inválido
      */
     @Transactional
+
     public Producto crearProducto(Long categoriaId, String nombre, String descripcion,
                                   String sku, String imagenUrl, TipoUnidad tipoUnidad,
                                   BigDecimal precioCosto, BigDecimal precioVenta,
                                   BigDecimal stockInicial, BigDecimal stockMinimo,
-                                  Boolean permiteCorte) {
+                                  Boolean permiteCorte, Integer tarifaIva) {   // ← nuevo parámetro
 
         validarSku(sku, null);
         validarPrecios(precioCosto, precioVenta);
@@ -221,8 +222,9 @@ public class CatalogoService {
         producto.setPrecioVenta(precioVenta);
         producto.setStockActual(stockInicial);
         producto.setStockMinimo(stockMinimo);
-        // Si el cliente no envía el campo, por defecto el producto admite corte.
         producto.setPermiteCorte(permiteCorte == null || permiteCorte);
+        // IVA: si no se envía, por defecto 0 (carnes). El admin lo ajusta.
+        producto.setTarifaIva(tarifaIva == null ? 0 : tarifaIva);   // ← nueva línea
 
         return productoRepository.save(producto);
     }
@@ -230,11 +232,12 @@ public class CatalogoService {
     /**
      * Actualiza los datos comerciales de un producto existente.
      */
+
     @Transactional
     public Producto actualizarProducto(UUID id, String nombre, String descripcion,
                                        String imagenUrl, BigDecimal precioCosto,
                                        BigDecimal precioVenta, BigDecimal stockMinimo,
-                                       Boolean permiteCorte) {
+                                       Boolean permiteCorte, Integer tarifaIva) {   // ← nuevo parámetro
         validarPrecios(precioCosto, precioVenta);
 
         Producto producto = productoRepository.findById(id)
@@ -247,9 +250,12 @@ public class CatalogoService {
         producto.setPrecioCosto(precioCosto);
         producto.setPrecioVenta(precioVenta);
         producto.setStockMinimo(stockMinimo);
-        // Solo se actualiza si el cliente lo envía; null = se conserva el valor actual.
         if (permiteCorte != null) {
             producto.setPermiteCorte(permiteCorte);
+        }
+        // Solo se actualiza si se envía; null = se conserva el valor actual.
+        if (tarifaIva != null) {
+            producto.setTarifaIva(tarifaIva);   // ← nueva línea
         }
 
         return productoRepository.save(producto);

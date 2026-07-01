@@ -5,7 +5,7 @@ import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
+import com.example.webcarniceria.domain.enums.TipoIdentificacion;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -49,6 +49,21 @@ public class Usuario {
     @Column(name = "correo_electronico", nullable = false, unique = true, length = 180)
     private String correoElectronico;
 
+    /**
+     * Tipo de identificación del cliente (para facturación).
+     * Nullable: los usuarios registrados antes de esta funcionalidad no lo tienen.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_identificacion", length = 20)
+    private TipoIdentificacion tipoIdentificacion;
+
+    /**
+     * Número de identificación (cédula/RUC/pasaporte) para facturación.
+     * Nullable por compatibilidad con usuarios existentes. Se captura en el registro.
+     */
+    @Size(max = 20)
+    @Column(name = "numero_identificacion", length = 20)
+    private String numeroIdentificacion;
     @NotBlank(message = "La contraseña no puede estar vacía")
     @Column(name = "contrasena_hash", nullable = false, length = 60)
     private String contrasenaHash;

@@ -148,4 +148,14 @@ public class Producto {
      */
     @Column(name = "activo", nullable = false)
     private boolean activo = true;
+    /**
+     * Tarifa de IVA aplicable al producto, como porcentaje entero.
+     * En Ecuador: 0 para carnes frescas (canasta básica), 15 para embutidos/procesados.
+     * Configurable por producto (el admin lo define). Default 0.
+     * Se usará para el desglose de impuestos en la facturación.
+     */
+    @NotNull(message = "La tarifa de IVA no puede ser nula")
+    @Min(value = 0, message = "La tarifa de IVA no puede ser negativa")
+    @Column(name = "tarifa_iva", nullable = false, columnDefinition = "integer default 0")
+    private Integer tarifaIva = 0;
 }

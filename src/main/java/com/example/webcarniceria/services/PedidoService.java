@@ -41,7 +41,7 @@ public class PedidoService {
     private final ResumenVentasDiarioRepository resumenVentasDiarioRepository;
     private final NotificacionRepository notificacionRepository;
     private final InventarioService inventarioService;
-
+    private final FacturaService facturaService;
     @Transactional
     public PedidoResponse crearPedido(UUID usuarioId,
                                       String nombreCliente, String telefonoCliente,
@@ -107,7 +107,17 @@ public class PedidoService {
                     detalle.getCantidadSolicitada());
         }
 
-        return PedidoMapper.toResponse(pedidoRepository.save(pedido));
+        // Guardar el pedido primero para que tenga ID y detalles persistidos
+        Pedido guardado = pedidoRepository.save(pedido);
+
+        // Factura automática SOLO para clientes registrados (pedido con usuario).
+        // Los pedidos de invitados (sin usuario) se facturan manualmente después.
+        // Toda venta queda facturada: registrados con sus datos, invitados
+        // como Consumidor Final. El admin puede reemplazar luego la de
+        // Consumidor Final por una con cédula/RUC si el cliente pide factura.
+        facturaService.generarDesdePedido(guardado);
+
+        return PedidoMapper.toResponse(guardado);
     }
 
     @Transactional
@@ -167,6 +177,14 @@ public class PedidoService {
      * transiciones de estado). Los métodos públicos exponen DTOs; este conserva
      * la entidad gestionada por Hibernate, necesaria para persistir cambios.
      */
+    /**
+     * Devuelve la ENTIDAD Pedido por su id, para uso de otros servicios
+     * (p. ej. FacturaService al regenerar una factura con datos).
+     */
+    @Transactional(readOnly = true)
+    public Pedido obtenerEntidad(UUID id) {
+        return buscarEntidadPorId(id);
+    }
     private Pedido buscarEntidadPorId(UUID id) {
         return pedidoRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException(
@@ -288,10 +306,19 @@ public class PedidoService {
 
     private void actualizarResumenDiario(Pedido pedido) {
         LocalDate hoy = LocalDate.now();
-        BigDecimal costoPedido = detallePedidoRepository
-                .calcularCostoPedido(pedido.getId());
+
+        // El costo viene de SUM(cantidad × precioCosto). Como cantidad tiene
+        // scale 3 y precioCosto scale 2, el producto tiene scale 5: hay que
+        // redondear a 2 decimales o se viola @Digits(fraction=2) del resumen.
+        BigDecimal costoPedido = detallePedidoRepository.calcularCostoPedido(pedido.getId());
+        if (costoPedido == null) {
+            costoPedido = BigDecimal.ZERO;
+        }
+        costoPedido = costoPedido.setScale(2, RoundingMode.HALF_UP);
+
         BigDecimal ingresos = pedido.getTotalReal() != null
                 ? pedido.getTotalReal() : pedido.getTotalEstimado();
+        ingresos = ingresos.setScale(2, RoundingMode.HALF_UP);
 
         ResumenVentasDiario resumen = resumenVentasDiarioRepository
                 .findByFecha(hoy)
@@ -302,17 +329,23 @@ public class PedidoService {
                 });
 
         resumen.setTotalPedidosEntregados(resumen.getTotalPedidosEntregados() + 1);
-        resumen.setTotalIngresos(resumen.getTotalIngresos().add(ingresos));
-        resumen.setTotalCosto(resumen.getTotalCosto().add(costoPedido));
-        resumen.setGananciaBruta(resumen.getTotalIngresos().subtract(resumen.getTotalCosto()));
+        resumen.setTotalIngresos(
+                resumen.getTotalIngresos().add(ingresos).setScale(2, RoundingMode.HALF_UP));
+        resumen.setTotalCosto(
+                resumen.getTotalCosto().add(costoPedido).setScale(2, RoundingMode.HALF_UP));
+        resumen.setGananciaBruta(
+                resumen.getTotalIngresos().subtract(resumen.getTotalCosto())
+                        .setScale(2, RoundingMode.HALF_UP));
 
         if (pedido.getCashbackGenerado() != null) {
             resumen.setCashbackEmitido(
-                    resumen.getCashbackEmitido().add(pedido.getCashbackGenerado()));
+                    resumen.getCashbackEmitido().add(pedido.getCashbackGenerado())
+                            .setScale(2, RoundingMode.HALF_UP));
         }
         if (pedido.getCashbackUtilizado().compareTo(BigDecimal.ZERO) > 0) {
             resumen.setCashbackRedimido(
-                    resumen.getCashbackRedimido().add(pedido.getCashbackUtilizado()));
+                    resumen.getCashbackRedimido().add(pedido.getCashbackUtilizado())
+                            .setScale(2, RoundingMode.HALF_UP));
         }
 
         resumenVentasDiarioRepository.save(resumen);

@@ -4,6 +4,7 @@ import com.example.webcarniceria.domain.dto.ClienteDTO;
 import com.example.webcarniceria.domain.entities.Rol;
 import com.example.webcarniceria.domain.entities.Usuario;
 import com.example.webcarniceria.domain.enums.NombreRol;
+import com.example.webcarniceria.domain.enums.TipoIdentificacion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,9 +39,8 @@ public class UsuarioService {
     @Transactional
     public Usuario registrarCliente(String nombre, String apellido,
                                     String correo, String contrasenaPlana,
-                                    String telefono) {
+                                    String telefono, String numeroIdentificacion) {
 
-        // Validación temprana antes de tocar la BD para dar un error legible
         if (usuarioRepository.existsByCorreoElectronico(correo)) {
             throw new IllegalArgumentException(
                     "El correo electrónico ya está registrado: " + correo);
@@ -55,9 +55,13 @@ public class UsuarioService {
         nuevoUsuario.setApellido(apellido);
         nuevoUsuario.setCorreoElectronico(correo);
         nuevoUsuario.setTelefono(telefono);
-        // La contraseña en texto plano nunca persiste — solo el hash BCrypt
         nuevoUsuario.setContrasenaHash(passwordEncoder.encode(contrasenaPlana));
         nuevoUsuario.setRoles(Set.of(rolCliente));
+        // Identificación para facturación (en el registro asumimos cédula)
+        if (numeroIdentificacion != null && !numeroIdentificacion.isBlank()) {
+            nuevoUsuario.setNumeroIdentificacion(numeroIdentificacion.trim());
+            nuevoUsuario.setTipoIdentificacion(TipoIdentificacion.CEDULA);
+        }
 
         return usuarioRepository.save(nuevoUsuario);
     }
